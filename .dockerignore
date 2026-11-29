@@ -1,0 +1,9 @@
+node_modules
+.next
+.git
+.env*
+npm-debug.log*
+pnpm-lock.yaml
+pnpm-workspace.yaml
+Dockerfile
+docker-compose.yml
