@@ -1,6 +1,6 @@
 export type Lang = "en" | "ta"
 export type Action = "location" | "obstacles" | "read" | "sos"
-export type Command = Action | "lang-en" | "lang-ta" | "repeat" | "stop" | "unknown"
+export type Command = Action | "color" | "guard-start" | "guard-stop" | "lang-en" | "lang-ta" | "repeat" | "stop" | "unknown"
 
 type Bilingual = Record<Lang, string>
 
@@ -149,9 +149,12 @@ export const ACTIONS: { id: Action; key: string; label: Bilingual; hint: Bilingu
 const COMMAND_KEYWORDS: [Command, string[]][] = [
   ["lang-ta", ["switch to tamil", "speak tamil", "tamil", "தமிழ் மாற்று", "தமிழ்", "டமில்"]],
   ["lang-en", ["switch to english", "speak english", "english", "ஆங்கிலம்", "இங்கிலீஷ்", "இங்கிலிஷ்"]],
-  ["stop", ["stop", "quiet", "நிறுத்து"]],
+  ["guard-stop", ["stop guard", "stop walking", "நிறுத்து"]],
+  ["guard-start", ["watch my path", "walking mode", "guard mode", "பாதை கவனம்", "நடை முறை"]],
+  ["sos", ["emergency", "sos", "s o s", "save me", "help me", "i am lost", "அவசர உதவி", "காப்பாற்றுங்கள்", "உதவி வேண்டும்", "அவசரம்", "உதவி"]],
+  ["stop", ["stop", "quiet"]],
   ["repeat", ["repeat", "again", "மீண்டும்", "திரும்ப"]],
-  ["sos", ["emergency", "sos", "s o s", "help me", "help", "அவசர உதவி", "அவசரம்", "உதவி"]],
+  ["color", ["what color", "what colour", "color", "colour", "என்ன நிறம்"]],
   ["obstacles", ["what's ahead", "whats ahead", "what is ahead", "obstacle", "ahead", "front", "look", "முன்னால் என்ன", "முன்னால்", "தடை"]],
   ["read", ["read text", "read", "text", "sign", "எழுத்தைப் படி", "எழுத்து", "படி"]],
   ["location", ["where am i", "location", "where", "address", "நான் எங்கே", "எங்கே", "இடம்"]],
