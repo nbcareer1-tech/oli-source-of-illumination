@@ -28,6 +28,11 @@ export function OliApp({ geminiEnabled, wisprEnabled }: OliAppProps) {
           <>
             <h1 className="sr-only">Oli — {UI.tagline[oli.lang]}</h1>
             <MicButton lang={oli.lang} phase={oli.phase} onToggle={oli.toggleListening} />
+            {oli.walkingGuard && (
+              <p role="status" aria-live="polite" className="mx-auto rounded-full border border-safe/40 bg-safe/10 px-4 py-2 text-sm font-semibold text-safe">
+                {oli.lang === "ta" ? "நடைப் பாதுகாப்பு இயக்கத்தில்" : "Walking Guard Active"}
+              </p>
+            )}
             {oli.sos && <SosPanel lang={oli.lang} sos={oli.sos} onClose={oli.closeSos} />}
             <ActionGrid lang={oli.lang} busyAction={oli.busyAction} onAction={oli.runAction} />
             <OliSays

@@ -10,6 +10,7 @@ import {
   getLocation,
   preloadOfflineVision,
   readTextOffline,
+  sampleCenterColor,
   startCamera,
 } from "./visionClient"
 import {
@@ -47,6 +48,7 @@ export function useOli({ geminiEnabled, wisprEnabled }: Options) {
   const [busyAction, setBusyAction] = useState<Action | null>(null)
   const [stream, setStream] = useState<MediaStream | null>(null)
   const [cameraError, setCameraError] = useState(false)
+  const [walkingGuard, setWalkingGuard] = useState(false)
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const langRef = useRef<Lang>("en")
@@ -59,6 +61,8 @@ export function useOli({ geminiEnabled, wisprEnabled }: Options) {
   const sayTokenRef = useRef(0)
   const actionTokenRef = useRef(0)
   const lastMessageRef = useRef("")
+  const guardScanRunningRef = useRef(false)
+  const guardEpochRef = useRef(0)
 
   const voice = () => (voiceRef.current ??= new VoiceEngine())
   const listener = () => (listenerRef.current ??= new SpeechListener())
@@ -110,6 +114,8 @@ export function useOli({ geminiEnabled, wisprEnabled }: Options) {
 
   function stopAll() {
     cancelListening()
+    guardEpochRef.current++
+    setWalkingGuard(false)
     actionTokenRef.current++
     sayTokenRef.current++
     voice().stop()
@@ -117,12 +123,58 @@ export function useOli({ geminiEnabled, wisprEnabled }: Options) {
     setPhase("idle")
   }
 
+  function toggleWalkingGuard(enabled: boolean) {
+    guardEpochRef.current++
+    setWalkingGuard(enabled)
+    if (enabled) {
+      void say(langRef.current === "ta" ? "நடைப் பாதுகாப்பு தொடங்கியது. பாதையை கவனிக்கிறேன்." : "Walking Guard is active. I'll watch the path with you.")
+    } else {
+      void say(langRef.current === "ta" ? "நடைப் பாதுகாப்பு நிறுத்தப்பட்டது." : "Walking Guard stopped.")
+    }
+  }
+
+  async function runColorScan() {
+    guardEpochRef.current++
+    const current = langRef.current
+    const frame = videoRef.current ? captureFrame(videoRef.current) : null
+    if (!frame) {
+      await say(PHRASES.cameraUnavailable[current], current)
+      return
+    }
+    setPhase("thinking")
+    const result = (geminiEnabled ? await analyzeWithGemini(frame, "color", current) : null) ?? sampleCenterColor(frame, current)
+    await say(result, current)
+  }
+
+  async function scanWalkingGuard() {
+    if (!walkingGuard || busyAction || phase !== "idle" || guardScanRunningRef.current) return
+    const frame = videoRef.current ? captureFrame(videoRef.current) : null
+    if (!frame) return
+    const current = langRef.current
+    const epoch = guardEpochRef.current
+    guardScanRunningRef.current = true
+    try {
+      const online = geminiEnabled ? await analyzeWithGemini(frame, "guard", current) : null
+      const result = online ?? (await detectObstacles(frame, current))
+      const brief = result.length > 150 ? `${result.slice(0, 147).trimEnd()}…` : result
+      if (epoch === guardEpochRef.current) await say(brief, current)
+    } catch {
+      if (epoch === guardEpochRef.current) {
+        await say(current === "ta" ? "பாதையை தெளிவாகப் பார்க்க முடியவில்லை. கவனமாகச் செல்லுங்கள்." : "I can't clearly see the path. Please move carefully.", current)
+      }
+    } finally {
+      guardScanRunningRef.current = false
+    }
+  }
+
   function repeat() {
+    guardEpochRef.current++
     vibrate()
     if (lastMessageRef.current) void say(lastMessageRef.current)
   }
 
   async function runAction(action: Action) {
+    guardEpochRef.current++
     vibrate()
     cancelListening()
     voice().stop()
@@ -204,6 +256,15 @@ export function useOli({ geminiEnabled, wisprEnabled }: Options) {
       case "repeat":
         repeat()
         break
+      case "guard-start":
+        toggleWalkingGuard(true)
+        break
+      case "guard-stop":
+        toggleWalkingGuard(false)
+        break
+      case "color":
+        void runColorScan()
+        break
       case "stop":
         stopAll()
         break
@@ -217,6 +278,7 @@ export function useOli({ geminiEnabled, wisprEnabled }: Options) {
 
   async function startListening() {
     if (listeningRef.current) return
+    guardEpochRef.current++
     vibrate()
     voice().stop()
     sayTokenRef.current++
@@ -305,8 +367,14 @@ export function useOli({ geminiEnabled, wisprEnabled }: Options) {
     await say(PHRASES.greeting[langRef.current])
   }
 
-  const handlersRef = useRef({ startListening, stopListening, toggleListening, runAction, stopAll })
-  handlersRef.current = { startListening, stopListening, toggleListening, runAction, stopAll }
+  const handlersRef = useRef({ startListening, stopListening, toggleListening, runAction, stopAll, scanWalkingGuard })
+  handlersRef.current = { startListening, stopListening, toggleListening, runAction, stopAll, scanWalkingGuard }
+
+  useEffect(() => {
+    if (!started || !walkingGuard) return
+    const timer = window.setInterval(() => void handlersRef.current.scanWalkingGuard(), 4500)
+    return () => window.clearInterval(timer)
+  }, [started, walkingGuard])
 
   useEffect(() => {
     if (!started) return
@@ -349,6 +417,7 @@ export function useOli({ geminiEnabled, wisprEnabled }: Options) {
     heard,
     sos,
     busyAction,
+    walkingGuard,
     cameraReady: !!stream && !cameraError,
     videoRef,
     start,

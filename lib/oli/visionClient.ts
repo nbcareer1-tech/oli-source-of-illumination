@@ -9,7 +9,7 @@ import {
   type Lang,
 } from "./phrases"
 
-export type VisionMode = "obstacles" | "read"
+export type VisionMode = "obstacles" | "read" | "color" | "guard"
 
 export async function startCamera(): Promise<MediaStream> {
   try {
@@ -92,6 +92,59 @@ function joinList(items: string[], lang: Lang): string {
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`
 }
 
+const COLOR_NAMES: Record<string, { en: string; ta: string }> = {
+  red: { en: "red", ta: "சிவப்பு" },
+  orange: { en: "orange", ta: "ஆரஞ்சு" },
+  yellow: { en: "yellow", ta: "மஞ்சள்" },
+  green: { en: "green", ta: "பச்சை" },
+  blue: { en: "blue", ta: "நீலம்" },
+  purple: { en: "purple", ta: "ஊதா" },
+  pink: { en: "pink", ta: "இளஞ்சிவப்பு" },
+  brown: { en: "brown", ta: "பழுப்பு" },
+  black: { en: "black", ta: "கருப்பு" },
+  white: { en: "white", ta: "வெள்ளை" },
+  gray: { en: "gray", ta: "சாம்பல்" },
+}
+
+export function sampleCenterColor(canvas: HTMLCanvasElement, lang: Lang): string {
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })
+  if (!ctx) return lang === "ta" ? "நிறம் தெளிவாகத் தெரியவில்லை." : "The color is not clear."
+  const size = 80
+  const x = Math.max(0, Math.floor((canvas.width - size) / 2))
+  const y = Math.max(0, Math.floor((canvas.height - size) / 2))
+  const width = Math.min(size, canvas.width)
+  const height = Math.min(size, canvas.height)
+  const pixels = ctx.getImageData(x, y, width, height).data
+  let red = 0
+  let green = 0
+  let blue = 0
+  let count = 0
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (pixels[i + 3] < 128) continue
+    red += pixels[i]
+    green += pixels[i + 1]
+    blue += pixels[i + 2]
+    count++
+  }
+  if (!count) return lang === "ta" ? "நிறம் தெளிவாகத் தெரியவில்லை." : "The color is not clear."
+  red /= count
+  green /= count
+  blue /= count
+  const max = Math.max(red, green, blue)
+  const min = Math.min(red, green, blue)
+  if (max - min < 24) {
+    const name = max < 55 ? "black" : min > 205 ? "white" : "gray"
+    return lang === "ta" ? `மையத்தில் ${COLOR_NAMES[name].ta} நிறம் தெரிகிறது.` : `I see ${COLOR_NAMES[name].en} in the center.`
+  }
+  let name: keyof typeof COLOR_NAMES
+  if (red > green * 1.35 && red > blue * 1.35) name = green > blue * 1.4 && green > 75 ? "orange" : "red"
+  else if (green > red * 1.22 && green > blue * 1.12) name = red > 130 ? "yellow" : "green"
+  else if (blue > red * 1.15 && blue > green * 1.08) name = red > 115 ? "purple" : "blue"
+  else if (red > 150 && blue > 100 && green < red * 0.8) name = "pink"
+  else name = "brown"
+  return lang === "ta" ? `மையத்தில் ${COLOR_NAMES[name].ta} நிறம் தெரிகிறது.` : `I see ${COLOR_NAMES[name].en} in the center.`
+}
+
 export async function detectObstacles(canvas: HTMLCanvasElement, lang: Lang): Promise<string> {
   const model = await loadCocoModel()
   const predictions = (await model.detect(canvas, 20, 0.45))
@@ -161,7 +214,7 @@ function countClearCharacters(text: string): number {
 }
 
 export async function readTextOffline(canvas: HTMLCanvasElement, lang: Lang): Promise<string> {
-  const worker = await getOcrWorker(lang === "ta" ? "tam+eng" : "eng")
+  const worker = await getOcrWorker("tam+eng")
   const { data } = await worker.recognize(preprocessForOcr(canvas))
   const cleaned = data.text
     .split("\n")
